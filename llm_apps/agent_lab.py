@@ -7,7 +7,7 @@ Guards: a step limit, a repeated-identical-call detector, a token budget and an 
 import json
 import sys
 
-from mcp_minimal import Client, PROTOCOL_VERSION
+from mcp_minimal import Client
 
 SCRIPTS = {
     "refund": [
@@ -58,9 +58,8 @@ def run(client, task, max_steps=4, token_budget=600):
 
 
 if __name__ == "__main__":
-    c = Client([sys.executable, "mcp_minimal.py", "--server"])
-    c.request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "agent-lab", "version": "0.1"}})
-    c.notify("notifications/initialized")
+    c = Client([sys.executable, "mcp_minimal.py", "--server"], name="agent-lab")
+    c.request("server/discover")["result"]  # optional check: a server that cannot speak this version stops us here
     passed = 0
     for task in SCRIPTS:
         result, trace = run(c, task)

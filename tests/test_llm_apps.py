@@ -12,17 +12,24 @@ import rag_eval  # noqa: E402
 
 
 class TestLlmApps(unittest.TestCase):
-    def test_mcp_lifecycle(self):
+    def test_mcp_requests(self):
         c = mcp_minimal.Client([sys.executable, mcp_minimal.__file__, "--server"])
-        init = c.request("initialize", {"protocolVersion": mcp_minimal.PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
-        self.assertEqual(init["result"]["protocolVersion"], mcp_minimal.PROTOCOL_VERSION)
-        c.notify("notifications/initialized")
-        names = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
-        self.assertEqual(names, ["search_notes", "add"])
+        listed = c.request("tools/list")["result"]  # no handshake needed first
+        self.assertEqual([t["name"] for t in listed["tools"]], ["search_notes", "add"])
+        self.assertEqual(listed["resultType"], "complete")
+        self.assertIn("ttlMs", listed)
+        self.assertEqual(c.request("server/discover")["result"]["supportedVersions"], [mcp_minimal.PROTOCOL_VERSION])
         self.assertTrue(c.request("tools/call", {"name": "add", "arguments": {"a": 1, "b": "x"}})["result"]["isError"])
         self.assertEqual(c.request("tools/call", {"name": "nope", "arguments": {}})["error"]["code"], -32602)
-        self.assertEqual(c.request("bogus")["error"]["code"], -32601)
+        self.assertEqual(c.request("ping")["error"]["code"], -32601)
+        self.assertEqual(c.request("tools/list", version="2025-06-18")["error"]["code"], -32022)
         c.close()
+
+    def test_mcp_rejects_old_handshake_and_missing_meta(self):
+        old = mcp_minimal.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+        self.assertIn(mcp_minimal.PROTOCOL_VERSION, old["error"]["message"])
+        bare = mcp_minimal.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        self.assertEqual(bare["error"]["code"], -32602)
 
     def test_packing_respects_budget_and_pins(self):
         for budget in (250, 400):
